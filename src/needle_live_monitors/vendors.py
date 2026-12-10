@@ -407,4 +407,49 @@ class Parallel(Monitor):
         return out, err or (f"vendor error event: {str(failed[0])[:100]}" if failed else None)
 
 
-SERVICES = {"keenable": Keenable, "exa": Exa, "perplexity": Perplexity, "parallel": Parallel}
+class Context(Monitor):
+    """Search monitor: every 10 minutes (the shortest), semantic detection (the default: a judge keeps only results
+    that report a new development, and drops repeats of the monitor's recent changes). A change's `matched_urls` are
+    its new pages."""
+    name, raw_file = "context", "context_changes.jsonl"
+    BASE = "https://api.context.dev/v1/monitors"
+
+    def __init__(self):
+        self.h = {"Authorization": f"Bearer {key('CONTEXT_API_KEY')}"}
+
+    def create(self, label, query, hook):
+        r = call("POST", self.BASE, self.h, {
+            "name": label[-200:], "target": {"type": "search", "query": query},
+            "schedule": {"type": "interval", "frequency": 10, "unit": "minutes"},
+            "webhook": {"url": hook, "events": ["change.detected"], "retry": {}}})
+        return r.get("id"), r
+
+    def monitors(self):
+        return listing(lambda c: f"{self.BASE}?limit=100" + (f"&cursor={c}" if c else ""), self.h,
+                       lambda r: r.get("data") or [], lambda r, _: r.get("has_more") and r.get("next_cursor"))
+
+    def delete(self, mid):
+        return call("DELETE", f"{self.BASE}/{mid}", self.h)
+
+    @staticmethod
+    def pages(rec):
+        rec = obj(rec)
+        found = rec.get("matched_urls")
+        out = [u for u in found if isinstance(u, str) and u.strip()] if isinstance(found, list) else []
+        for u in urls(rec.get("evidence")):   # a change whose matched_urls were cut still names its pages here
+            if u not in out:
+                out.append(u)
+        return out
+
+    @staticmethod
+    def from_hook(data):
+        return obj(data.get("change"))
+
+    def read(self, mid, seen):
+        def page(cursor):
+            r = call("GET", f"{self.BASE}/{mid}/changes?limit=100" + (f"&cursor={cursor}" if cursor else ""), self.h)
+            return r.get("data") or [], r.get("has_more") and r.get("next_cursor"), r.get("_error")
+        return history(page, seen)
+
+
+SERVICES = {"keenable": Keenable, "exa": Exa, "perplexity": Perplexity, "parallel": Parallel, "context": Context}
