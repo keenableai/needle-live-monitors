@@ -511,10 +511,34 @@ def test_webhook_bodies_as_each_vendor_sends_them(tmp_path):
     bodies = {"keenable": {"data": {"monitor_id": "m", "delivery": {"id": 1, "matches": [{"url": "https://a.com/k"}]}}},
               "perplexity": {"data": {"monitor": {"id": "m"}, "run": {"id": "r", "changes": [{"url": "https://a.com/p"}]}}},
               "exa": {"data": {"id": "r", "status": "completed", "output": {"results": [{"url": "https://a.com/e"}]}}},
-              "parallel": {"data": {"event": {"event_group_id": "g"}, "monitor_id": "m"}}}
+              "parallel": {"data": {"event": {"event_group_id": "g"}, "monitor_id": "m"}},
+              "context": {"id": "evt_1", "data": {"change": {"id": "chg_1", "matched_urls": ["https://a.com/c"]}}}}
     got = {s: hooks.page_urls(s, b) for s, b in bodies.items()}
     assert got == {"keenable": ["https://a.com/k"], "perplexity": ["https://a.com/p"], "exa": ["https://a.com/e"],
-                   "parallel": []}
+                   "parallel": [], "context": ["https://a.com/c"]}
+
+
+def test_context_contract_create_body_and_changes(monkeypatch):
+    sent = {}
+    def fake(m, url, h, body=None):
+        if m == "POST":
+            sent.update(body)
+            return {"id": "mon_1"}
+        if "cursor=c1" in url:
+            return {"data": [{"id": "chg_1", "matched_urls": ["https://a.com"]}], "has_more": False, "next_cursor": None}
+        return {"data": [{"id": "chg_3", "matched_urls": ["https://c.com"], "evidence": [{"url": "https://d.com", "before": "", "after": "t"}]},
+                         {"id": "chg_2", "matched_urls": ["https://b.com"]}], "has_more": True, "next_cursor": "c1"}
+    monkeypatch.setattr(vendors, "call", fake)
+    monkeypatch.setenv("CONTEXT_API_KEY", "k")
+    c = vendors.Context()
+    assert c.create("label", "ai news", "https://hook")[0] == "mon_1"
+    assert sent["target"] == {"type": "search", "query": "ai news"} and "change_detection" not in sent
+    assert sent["schedule"] == {"type": "interval", "frequency": 10, "unit": "minutes"}
+    assert sent["webhook"]["url"] == "https://hook"
+    new, err = c.read("mon_1", set())
+    assert err is None and [r["id"] for r in new] == ["chg_1", "chg_2", "chg_3"]
+    assert [u for r in new for u in c.pages(r)] == ["https://a.com", "https://b.com", "https://c.com", "https://d.com"]
+    assert [r["id"] for r in c.read("mon_1", {"chg_2"})[0]] == ["chg_3"]
 
 
 def test_a_broken_page_is_a_precision_miss_and_a_refused_one_is_left_out(tmp_path):

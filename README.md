@@ -62,6 +62,7 @@ Every service runs at its **fastest** and **fullest** settings:
 | Exa | [Monitors](https://docs.exa.ai) | `numResults: 100`, every hour, one manual run at creation |
 | Perplexity | [Monitors](https://docs.perplexity.ai/docs/monitors) | search target, `max_results: 20`, every minute |
 | Parallel | [Monitor API](https://docs.parallel.ai/monitor-api) | `event_stream`, processor `core`, every hour, `include_backfill`; it runs once at creation by itself |
+| Context | [Monitors](https://docs.context.dev/monitors/targets/search) | search target, every 10 minutes, semantic detection (the default); it runs a baseline at creation by itself |
 
 ### Queries
 
@@ -183,7 +184,7 @@ for example with `caffeinate -i`.
    | Variable | Purpose |
    | --- | --- |
    | `OPENROUTER_API_KEY` | the judge |
-   | `KEENABLE_API_KEY`, `EXA_API_KEY`, `PERPLEXITY_API_KEY`, `PARALLEL_API_KEY` | one per service in `--engines` |
+   | `KEENABLE_API_KEY`, `EXA_API_KEY`, `PERPLEXITY_API_KEY`, `PARALLEL_API_KEY`, `CONTEXT_API_KEY` | one per service in `--engines` |
    | `FIRECRAWL_API_KEY` | the fallback page reader |
    | `NEEDLE_JUDGE_MODEL` | default `openai/gpt-6-luna` |
    | `NEEDLE_WEBHOOK_BASE`, `NEEDLE_WEBHOOK_PORT` | your own public HTTPS URL and the local port it forwards to |
@@ -204,6 +205,7 @@ for example with `caffeinate -i`.
    creation or a vendor's webhook.
 5. **Run:** `uv run needle-live-monitors full --monitor-limit keenable=304,perplexity=304`.
    - Raise the monitor limits of Keenable and Perplexity first: 100 by default, 304 needed. Step 4 needs the same flag.
+     Context allows 100 monitors on its Developer plan and 1,000 on Pro.
    - Use `NEEDLE_WEBHOOK_BASE` with a stable URL: a temporary tunnel has no uptime promise, and a gap ends the run.
    - The terminal shows each step, per service its monitors and end time, and each minute the pages read.
 

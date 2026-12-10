@@ -6,6 +6,9 @@
   Every hour, plus one manual run per monitor. exa.ai/pricing
 - Perplexity Monitors: $1 per 1k search runs, every minute. docs.perplexity.ai
 - Parallel Monitor: $25 per 1k runs of processor core, every hour. docs.parallel.ai/getting-started/pricing
+- Context Monitors: 2 credits per search run, every 10 minutes, plus the baseline run at creation. $0.90 per 1k
+  credits on Pro ($90 for 100k a month), the smallest plan that allows 304 monitors and holds a full run's ~88k
+  credits. Failed and skipped runs are free. context.dev/pricing
 - Judge: about 10 judged pages per service and query-hour at $0.00043 a page, from the published run. Pages are
   fetched with a plain HTTP request; the Firecrawl fallback is not counted."""
 PER_QH = {   # USD per query-hour (low, high), plus a per-monitor cost at the start
@@ -13,8 +16,9 @@ PER_QH = {   # USD per query-hour (low, high), plus a per-monitor cost at the st
     "exa": (0.002, 0.092),
     "perplexity": (0.06, 0.06),
     "parallel": (0.025, 0.025),
+    "context": (0.0108, 0.0108),
 }
-PER_MONITOR = {"exa": (0.002, 0.092)}   # the manual run at the start
+PER_MONITOR = {"exa": (0.002, 0.092), "context": (0.0018, 0.0018)}   # the manual or baseline run at the start
 PAGES_PER_SERVICE_QH, USD_PER_PAGE = 10, 0.00043
 
 
