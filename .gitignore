@@ -1,0 +1,15 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+/runs/
+# the published run: only these files; page texts, embeddings and unpacked files stay out
+/data/runs/*/*
+!/data/runs/*/config.json
+!/data/runs/*/queries.jsonl
+!/data/runs/*/monitors.json
+!/data/runs/*/run.log
+!/data/runs/*/stats.json
+!/data/runs/*/results.md
+!/data/runs/*/*.jsonl.xz
+!/data/runs/*/results.json.xz

@@ -1,0 +1,14 @@
+{
+ "set": "full",
+ "minutes": 1440.0,
+ "services": [
+  "keenable",
+  "exa",
+  "perplexity",
+  "parallel"
+ ],
+ "seed": 3709232456,
+ "revision": "6545048680a605b8d6fdd9badfb07d5f6ebd8b64",
+ "judge_model": "openai/gpt-6-luna",
+ "created_at": "2026-12-08T23:50:04.701454+00:00"
+}

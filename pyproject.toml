@@ -1,0 +1,27 @@
+[project]
+name = "needle-live-monitors"
+version = "0.1.0"
+description = "NEEDLE Live Monitors: a benchmark of live web monitors"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Keenable.ai" }]
+dependencies = [
+    "numpy>=2.4.6",
+]
+
+[project.scripts]
+needle-live-monitors = "needle_live_monitors.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/needle_live_monitors"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
