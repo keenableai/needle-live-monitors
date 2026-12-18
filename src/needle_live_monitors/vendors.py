@@ -407,4 +407,124 @@ class Parallel(Monitor):
         return out, err or (f"vendor error event: {str(failed[0])[:100]}" if failed else None)
 
 
-SERVICES = {"keenable": Keenable, "exa": Exa, "perplexity": Perplexity, "parallel": Parallel}
+class Firecrawl(Monitor):
+    """Web-scale search monitor: maxResults 50 (the maximum), every 5 minutes (the shortest), goal = the query with AI
+    judging enabled and one manual run at the start. A check's `pages` with `status == "new"` are its new pages."""
+    name, raw_file = "firecrawl", "firecrawl_checks.jsonl"
+    BASE = "https://api.firecrawl.dev/v2/monitor"
+
+    def __init__(self):
+        self.h = {"Authorization": f"Bearer {key('FIRECRAWL_API_KEY')}"}
+        self.pending = {}
+
+    def create(self, label, query, hook):
+        r = call("POST", self.BASE, self.h, {
+            "name": label[:256],
+            "schedule": {"cron": "*/5 * * * *", "timezone": "UTC"},
+            "goal": query[:2000],
+            "judgeEnabled": True,
+            "targets": [{"type": "search", "queries": [query[:256]], "searchWindow": "24h", "maxResults": 50}],
+            "webhook": {"url": hook, "events": ["monitor.page"]},
+        })
+        return obj(r.get("data")).get("id"), r
+
+    def trigger(self, mid):
+        return call("POST", f"{self.BASE}/{mid}/run", self.h)
+
+    def monitors(self):
+        out = listing(
+            lambda off: f"{self.BASE}?limit=100" + (f"&offset={off}" if off else ""),
+            self.h,
+            lambda r: r.get("data") or [],
+            lambda r, items: len(items) if len(r.get("data") or []) == 100 else None,
+        )
+        return [m for m in out if isinstance(m, dict) and m.get("status") != "deleted"]
+
+    def active(self):
+        return sum(1 for m in self.monitors() if m.get("status") == "active")
+
+    def delete(self, mid):
+        return call("DELETE", f"{self.BASE}/{mid}", self.h)
+
+    @staticmethod
+    def pages(rec):
+        items = obj(rec).get("pages")
+        if not isinstance(items, list):
+            return []
+        return urls([p for p in items if isinstance(p, dict) and p.get("status") == "new"])
+
+    @staticmethod
+    def from_hook(data):
+        if isinstance(data, list):
+            cid = next((p.get("checkId") for p in data if isinstance(p, dict) and p.get("checkId")), None)
+            return {"id": cid, "pages": data}
+        return {}
+
+    def _fetch_check(self, mid, cid):
+        url = f"{self.BASE}/{mid}/checks/{cid}?status=new&limit=100"
+        check, pages, used = None, [], set()
+        while url:
+            if url in used:
+                return None, f"check pages repeat url {url[:60]}"
+            used.add(url)
+            r = None
+            for wait in (2, 4, 8, 0):
+                r = call("GET", url, self.h)
+                if r.get("_error") != 429 or not wait:
+                    break
+                time.sleep(wait)
+            if r.get("_error"):
+                return None, f"check read {r['_error']}"
+            data = obj(r.get("data"))
+            if not data:
+                return None, "check read malformed"
+            if check is None:
+                check = {k: v for k, v in data.items() if k not in ("pages", "next")}
+            pages += [p for p in (data.get("pages") or []) if isinstance(p, dict)]
+            url = data.get("next") or r.get("next")
+        check["pages"] = pages
+        return stamp([check])[0], None
+
+    def read(self, mid, seen):
+        def page(off):
+            offset = off or 0
+            r = call("GET", f"{self.BASE}/{mid}/checks?limit=100&offset={offset}", self.h)
+            recs = r.get("data") or []
+            nxt = (offset + len(recs)) if len(recs) == 100 else None
+            return recs, nxt, r.get("_error")
+
+        pending = self.pending.setdefault(mid, set())
+        checks, err = history(page, seen | pending)
+        listed = {x["id"]: x for x in checks if x.get("id")}
+        out = []
+        for cid in sorted(pending) + list(listed):
+            x = listed.get(cid)
+            if x is None or not self.done(x):
+                x, cerr = self._fetch_check(mid, cid)
+                if cerr:
+                    err = err or cerr
+                    pending.add(cid)
+                    continue
+            elif x.get("status") in ("completed", "partial") and obj(x.get("summary")).get("new", 1) > 0:
+                x, cerr = self._fetch_check(mid, cid)
+                if cerr:
+                    err = err or cerr
+                    pending.add(cid)
+                    continue
+            if self.done(x):
+                pending.discard(cid)
+                out.append(x)
+            else:
+                pending.add(cid)
+        return out, err
+
+    @staticmethod
+    def done(x):
+        return x.get("status") in ("completed", "failed", "partial", "skipped_overlap", "skipped_no_credits")
+
+    @staticmethod
+    def no_credits(rec):
+        return rec.get("status") == "skipped_no_credits"
+
+
+SERVICES = {"keenable": Keenable, "exa": Exa, "perplexity": Perplexity, "parallel": Parallel, "firecrawl": Firecrawl}

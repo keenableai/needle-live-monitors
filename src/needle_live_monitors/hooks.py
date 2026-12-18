@@ -194,7 +194,7 @@ def post(url):
 def page_urls(service, body):
     """The page URLs a webhook body carries, read as its vendor sends them; none for a mere notice."""
     data = body.get("data") if isinstance(body, dict) else None
-    if not isinstance(data, dict) or service not in SERVICES:
+    if not isinstance(data, (dict, list)) or service not in SERVICES:
         return []
     return SERVICES[service].pages(SERVICES[service].from_hook(data))
 

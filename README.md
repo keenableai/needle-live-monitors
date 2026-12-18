@@ -62,6 +62,7 @@ Every service runs at its **fastest** and **fullest** settings:
 | Exa | [Monitors](https://docs.exa.ai) | `numResults: 100`, every hour, one manual run at creation |
 | Perplexity | [Monitors](https://docs.perplexity.ai/docs/monitors) | search target, `max_results: 20`, every minute |
 | Parallel | [Monitor API](https://docs.parallel.ai/monitor-api) | `event_stream`, processor `core`, every hour, `include_backfill`; it runs once at creation by itself |
+| Firecrawl | [Monitor](https://docs.firecrawl.dev/features/monitoring-web-scale) | search target, `maxResults: 50`, `searchWindow: "24h"`, every 5 minutes, AI judging on `goal`, one manual run at creation |
 
 ### Queries
 

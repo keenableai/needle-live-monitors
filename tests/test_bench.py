@@ -511,10 +511,64 @@ def test_webhook_bodies_as_each_vendor_sends_them(tmp_path):
     bodies = {"keenable": {"data": {"monitor_id": "m", "delivery": {"id": 1, "matches": [{"url": "https://a.com/k"}]}}},
               "perplexity": {"data": {"monitor": {"id": "m"}, "run": {"id": "r", "changes": [{"url": "https://a.com/p"}]}}},
               "exa": {"data": {"id": "r", "status": "completed", "output": {"results": [{"url": "https://a.com/e"}]}}},
-              "parallel": {"data": {"event": {"event_group_id": "g"}, "monitor_id": "m"}}}
+              "parallel": {"data": {"event": {"event_group_id": "g"}, "monitor_id": "m"}},
+              "firecrawl": {"success": True, "type": "monitor.page", "id": "chk_1", "data": [
+                  {"monitorId": "m", "checkId": "chk_1", "url": "https://a.com/f", "status": "new"},
+                  {"monitorId": "m", "checkId": "chk_1", "url": "https://a.com/old", "status": "same"},
+              ]}}
     got = {s: hooks.page_urls(s, b) for s, b in bodies.items()}
     assert got == {"keenable": ["https://a.com/k"], "perplexity": ["https://a.com/p"], "exa": ["https://a.com/e"],
-                   "parallel": []}
+                   "parallel": [], "firecrawl": ["https://a.com/f"]}
+
+
+def test_firecrawl_contract_create_body_checks_and_no_credits(monkeypatch):
+    sent = {}
+    def fake(m, url, h, body=None):
+        if m == "POST" and url.endswith("/v2/monitor"):
+            sent.update(body)
+            return {"success": True, "data": {"id": "mon_1"}}
+        if m == "POST" and url.endswith("/v2/monitor/mon_1/run"):
+            return {"success": True, "id": "chk_0", "data": {"id": "chk_0", "status": "queued"}}
+        if m == "GET" and url.endswith("/v2/monitor?limit=100"):
+            return {"success": True, "data": [{"id": "mon_1", "name": "label", "status": "active"},
+                                              {"id": "mon_del", "name": "old", "status": "deleted"}]}
+        if m == "GET" and "/checks?" in url:
+            return {"success": True, "data": [
+                {"id": "chk_3", "status": "completed", "summary": {"new": 2}},
+                {"id": "chk_2", "status": "completed", "summary": {"new": 0}},
+                {"id": "chk_1", "status": "running"},
+            ]}
+        if m == "GET" and "/checks/chk_3?" in url and "skip=1" not in url:
+            return {"success": True, "data": {
+                "id": "chk_3", "status": "completed",
+                "pages": [{"url": "https://a.com/1", "status": "new"}, {"url": "https://a.com/dup", "status": "same"}],
+                "next": "https://api.firecrawl.dev/v2/monitor/mon_1/checks/chk_3?status=new&limit=100&skip=1",
+            }}
+        if m == "GET" and "skip=1" in url:
+            return {"success": True, "data": {
+                "id": "chk_3", "status": "completed",
+                "pages": [{"url": "https://a.com/2", "status": "new"}],
+                "next": None,
+            }}
+        if m == "GET" and "/checks/chk_1?" in url:
+            return {"success": True, "data": {"id": "chk_1", "status": "running", "pages": []}}
+        raise AssertionError(f"unexpected {m} {url}")
+    monkeypatch.setattr(vendors, "call", fake)
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "k")
+    c = vendors.Firecrawl()
+    assert c.create("label", "ai news", "https://hook")[0] == "mon_1"
+    assert sent["schedule"] == {"cron": "*/5 * * * *", "timezone": "UTC"}
+    assert sent["goal"] == "ai news" and sent["judgeEnabled"] is True
+    assert sent["targets"] == [{"type": "search", "queries": ["ai news"], "searchWindow": "24h", "maxResults": 50}]
+    assert sent["webhook"] == {"url": "https://hook", "events": ["monitor.page"]}
+    assert c.trigger("mon_1")["id"] == "chk_0"
+    assert c.active() == 1 and [m["id"] for m in c.monitors()] == ["mon_1"]
+    new, err = c.read("mon_1", set())
+    assert err is None and [r["id"] for r in new] == ["chk_2", "chk_3"]
+    assert c.pending["mon_1"] == {"chk_1"}
+    assert [u for r in new for u in c.pages(r)] == ["https://a.com/1", "https://a.com/2"]
+    assert vendors.Firecrawl.no_credits({"status": "skipped_no_credits"})
+    assert not vendors.Firecrawl.no_credits({"status": "completed"})
 
 
 def test_a_broken_page_is_a_precision_miss_and_a_refused_one_is_left_out(tmp_path):
