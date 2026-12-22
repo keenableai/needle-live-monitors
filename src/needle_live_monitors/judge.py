@@ -203,7 +203,7 @@ def deliveries(run):
                     add(svc, qid, url, rec["seen_at"], "read", rec.get("id"), pos)
     for h in read_jsonl(run.file(hooks.FILE)):   # a page a webhook carried that no read saw
         data = h["body"].get("data") if isinstance(h["body"], dict) else None
-        if h["service"] in scored and isinstance(data, dict):
+        if h["service"] in scored and isinstance(data, (dict, list)):
             rec = SERVICES[h["service"]].from_hook(data)
             for pos, url in enumerate(SERVICES[h["service"]].pages(rec)):
                 add(h["service"], h["query_id"], url, h["received_at"], "webhook", rec.get("id"), pos)

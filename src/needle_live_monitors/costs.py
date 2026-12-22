@@ -6,6 +6,9 @@
   Every hour, plus one manual run per monitor. exa.ai/pricing
 - Perplexity Monitors: $1 per 1k search runs, every minute. docs.perplexity.ai
 - Parallel Monitor: $25 per 1k runs of processor core, every hour. docs.parallel.ai/getting-started/pricing
+- Firecrawl Monitor: 2 credits per 10 results (10 credits at maxResults 50), every 5 minutes, plus 1 credit per new
+  unseen result judged (0 to 5 judged per check on average) and one manual run at the start. $0.60 per 1k credits on
+  Scale ($599/mo for 1M credits). docs.firecrawl.dev/features/monitoring
 - Judge: about 10 judged pages per service and query-hour at $0.00043 a page, from the published run. Pages are
   fetched with a plain HTTP request; the Firecrawl fallback is not counted."""
 PER_QH = {   # USD per query-hour (low, high), plus a per-monitor cost at the start
@@ -13,8 +16,9 @@ PER_QH = {   # USD per query-hour (low, high), plus a per-monitor cost at the st
     "exa": (0.002, 0.092),
     "perplexity": (0.06, 0.06),
     "parallel": (0.025, 0.025),
+    "firecrawl": (0.072, 0.108),
 }
-PER_MONITOR = {"exa": (0.002, 0.092)}   # the manual run at the start
+PER_MONITOR = {"exa": (0.002, 0.092), "firecrawl": (0.006, 0.036)}   # the manual run at the start
 PAGES_PER_SERVICE_QH, USD_PER_PAGE = 10, 0.00043
 
 
